@@ -56,18 +56,15 @@ function notReady(id){const el=document.getElementById(id);el.textContent='Your 
 document.getElementById('textGenerate').addEventListener('click',()=>{const p=document.getElementById('prompt').value.trim();if(!p){document.getElementById('textStatus').textContent='Please enter a video prompt first.';return;}notReady('textStatus');});
 document.getElementById('imageGenerate').addEventListener('click',()=>{if(!file.files.length){document.getElementById('imageStatus').textContent='Please select an image first.';return;}notReady('imageStatus');});
 if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));}
-
 // AI-NOTTY: Copy Prompt Feature
 (function () {
   const promptBox = document.getElementById('prompt');
-
   if (!promptBox || document.getElementById('copyPromptBtn')) return;
 
   const copyBtn = document.createElement('button');
   copyBtn.id = 'copyPromptBtn';
   copyBtn.type = 'button';
   copyBtn.textContent = '📋 Copy Prompt';
-
   promptBox.insertAdjacentElement('afterend', copyBtn);
 
   copyBtn.addEventListener('click', async function () {
@@ -78,14 +75,39 @@ if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.se
       return;
     }
 
+    let copied = false;
+
     try {
-      await navigator.clipboard.writeText(prompt);
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(prompt);
+        copied = true;
+      }
+    } catch (e) {}
+
+    if (!copied) {
+      const temp = document.createElement('textarea');
+      temp.value = prompt;
+      temp.style.position = 'fixed';
+      temp.style.opacity = '0';
+      document.body.appendChild(temp);
+      temp.focus();
+      temp.select();
+
+      try {
+        copied = document.execCommand('copy');
+      } catch (e) {}
+
+      temp.remove();
+    }
+
+    if (copied) {
       copyBtn.textContent = '✅ Copied!';
-    } catch (error) {
+    } else {
       alert('Please copy your prompt manually.');
     }
   });
 })();
+
 
 </script>
 </body></html>
