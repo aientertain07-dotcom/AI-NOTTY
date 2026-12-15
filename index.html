@@ -57,5 +57,35 @@ document.getElementById('textGenerate').addEventListener('click',()=>{const p=do
 document.getElementById('imageGenerate').addEventListener('click',()=>{if(!file.files.length){document.getElementById('imageStatus').textContent='Please select an image first.';return;}notReady('imageStatus');});
 if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));}
 
+// AI-NOTTY: Copy Prompt Feature
+(function () {
+  const promptBox = document.getElementById('prompt');
+
+  if (!promptBox || document.getElementById('copyPromptBtn')) return;
+
+  const copyBtn = document.createElement('button');
+  copyBtn.id = 'copyPromptBtn';
+  copyBtn.type = 'button';
+  copyBtn.textContent = '📋 Copy Prompt';
+
+  promptBox.insertAdjacentElement('afterend', copyBtn);
+
+  copyBtn.addEventListener('click', async function () {
+    const prompt = promptBox.value.trim();
+
+    if (!prompt) {
+      alert('Please enter a video prompt first!');
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(prompt);
+      copyBtn.textContent = '✅ Copied!';
+    } catch (error) {
+      alert('Please copy your prompt manually.');
+    }
+  });
+})();
+
 </script>
 </body></html>
