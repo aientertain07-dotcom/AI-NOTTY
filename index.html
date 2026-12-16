@@ -39,7 +39,7 @@
       <button class="back" data-open="home">← Home</button><h2>Image to Video</h2><p class="muted">Choose a reference image and describe its motion.</p>
       <label class="upload" for="imageFile"><span>＋</span><b>Select an image</b><small>JPG, PNG or WEBP</small></label><input id="imageFile" type="file" accept="image/*" hidden><img id="preview" class="preview" alt="Selected image preview" hidden>
       <label for="motion">Motion prompt</label><textarea id="motion" rows="4" placeholder="Example: The dinosaur slowly turns toward the camera and smiles..."></textarea>
-      <div class="two-fields"><div><label for="imageRatio">Aspect ratio</label><select id="imageRatio"><option>9:16</option><option>16:9</option><option>1:1</option></select></div><div><label>Duration</label><input value="10 seconds" disabled></div></div>
+      <div class="two-fields"><div><label for="imageRatio">Aspect ratio</label><select id="imageRatio"><option>9:16</option><option>16:9</option><option>1:1</option></select></div><div><label>Duration</label><input value="5 seconds" disabled></div></div>
       <button class="generate" id="imageGenerate">✦ Generate Video</button><p class="status" id="imageStatus" aria-live="polite">Upload an image and enter a motion prompt to begin.</p><video id="generatedVideo" class="preview" controls playsinline hidden></video><a id="downloadVideo" class="generate" hidden download="ai-notty-video.mp4">⬇ Download Video</a>
     </section>
     <section id="history" class="screen"><button class="back" data-open="home">← Home</button><h2>My Videos</h2><div class="empty">🎬<b>No videos yet</b><span>Your generated videos will appear here after the AI engine is connected.</span></div></section>
