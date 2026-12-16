@@ -54,27 +54,22 @@ export default async function handler(req, res) {
     );
     const imageUrl = await fal.storage.upload(image);
 
-    const result = await fal.subscribe(MODEL, {
+    const submitted = await fal.queue.submit(MODEL, {
       input: {
         prompt,
         image_url: imageUrl,
         duration: "10",
-        resolution: "720p",
+        resolution: "480p",
         enable_safety_checker: true,
       },
     });
 
-    const videoUrl = result?.data?.video?.url;
-    if (!videoUrl) {
-      throw new Error("The video service did not return a video file.");
-    }
-
-    return res.status(200).json({ videoUrl, requestId: result.requestId });
+    return res.status(202).json({ requestId: submitted.request_id });
   } catch (error) {
     console.error("AI-NOTTY image-to-video error:", error);
     const message = error?.httpStatus === 413 || /maxFileSize|larger than/i.test(error?.message || "")
       ? "Image is too large. Please use an image under 10 MB."
-      : "Video generation failed. Please check your image and prompt, then try again.";
+      : "Video generation could not be started. Please check your fal.ai setup and try again.";
     return res.status(500).json({ error: message });
   }
 }
