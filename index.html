@@ -70,14 +70,27 @@ document.getElementById('imageGenerate').addEventListener('click',async()=>{
   form.append('prompt',prompt);
   button.disabled=true;
   button.textContent='⏳ Generating...';
-  status.textContent='Your video is being created. This may take a few minutes. Please keep this page open.';
+  status.textContent='Uploading your image...';
   try{
     const response=await fetch('/api/generate',{method:'POST',body:form});
     const data=await response.json();
-    if(!response.ok)throw new Error(data.error||'Video generation failed.');
-    video.src=data.videoUrl;
+    if(!response.ok)throw new Error(data.error||'Could not start video generation.');
+    if(!data.requestId)throw new Error('The video service did not return a request ID.');
+    status.textContent='Your video is being created. This may take a few minutes. Please keep this page open.';
+    const started=Date.now();
+    let videoUrl='';
+    while(Date.now()-started<10*60*1000){
+      await new Promise(resolve=>setTimeout(resolve,5000));
+      const check=await fetch('/api/status?requestId='+encodeURIComponent(data.requestId));
+      const result=await check.json();
+      if(!check.ok)throw new Error(result.error||'Could not check video status.');
+      if(result.status==='completed'){videoUrl=result.videoUrl;break;}
+      if(result.status==='failed')throw new Error(result.error||'Video generation failed. Please try again.');
+    }
+    if(!videoUrl)throw new Error('Video is taking longer than expected. Please try again in a moment.');
+    video.src=videoUrl;
     video.hidden=false;
-    download.href=data.videoUrl;
+    download.href=videoUrl;
     download.hidden=false;
     status.textContent='✅ Your video is ready!';
     video.scrollIntoView({behavior:'smooth',block:'center'});
