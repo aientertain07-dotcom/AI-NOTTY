@@ -40,7 +40,7 @@
       <label class="upload" for="imageFile"><span>＋</span><b>Select an image</b><small>JPG, PNG or WEBP</small></label><input id="imageFile" type="file" accept="image/*" hidden><img id="preview" class="preview" alt="Selected image preview" hidden>
       <label for="motion">Motion prompt</label><textarea id="motion" rows="4" placeholder="Example: The dinosaur slowly turns toward the camera and smiles..."></textarea>
       <div class="two-fields"><div><label for="imageRatio">Aspect ratio</label><select id="imageRatio"><option>9:16</option><option>16:9</option><option>1:1</option></select></div><div><label>Duration</label><input value="10 seconds" disabled></div></div>
-      <button class="generate" id="imageGenerate">✦ Animate Image</button><p class="status" id="imageStatus">AI video engine is not connected yet.</p>
+      <button class="generate" id="imageGenerate">✦ Generate Video</button><p class="status" id="imageStatus" aria-live="polite">Upload an image and enter a motion prompt to begin.</p><video id="generatedVideo" class="preview" controls playsinline hidden></video><a id="downloadVideo" class="generate" hidden download="ai-notty-video.mp4">⬇ Download Video</a>
     </section>
     <section id="history" class="screen"><button class="back" data-open="home">← Home</button><h2>My Videos</h2><div class="empty">🎬<b>No videos yet</b><span>Your generated videos will appear here after the AI engine is connected.</span></div></section>
     <section id="settings" class="screen"><button class="back" data-open="home">← Home</button><h2>Settings</h2><div class="setting-row"><span>App</span><b>AI NOTTY</b></div><div class="setting-row"><span>Version</span><b>Prototype 0.1</b></div><div class="setting-row"><span>Video engine</span><b class="warn">Not connected</b></div><p class="muted">This first version is the app interface. It does not yet generate or upload videos.</p></section>
@@ -54,7 +54,40 @@ const file=document.getElementById('imageFile'),preview=document.getElementById(
 file.addEventListener('change',()=>{const f=file.files&&file.files[0];if(!f)return;preview.src=URL.createObjectURL(f);preview.hidden=false;});
 function notReady(id){const el=document.getElementById(id);el.textContent='Your settings are ready, but the AI video engine has not been connected yet. No payment has been taken.';}
 document.getElementById('textGenerate').addEventListener('click',()=>{const p=document.getElementById('prompt').value.trim();if(!p){document.getElementById('textStatus').textContent='Please enter a video prompt first.';return;}notReady('textStatus');});
-document.getElementById('imageGenerate').addEventListener('click',()=>{if(!file.files.length){document.getElementById('imageStatus').textContent='Please select an image first.';return;}notReady('imageStatus');});
+document.getElementById('imageGenerate').addEventListener('click',async()=>{
+  const status=document.getElementById('imageStatus');
+  const button=document.getElementById('imageGenerate');
+  const video=document.getElementById('generatedVideo');
+  const download=document.getElementById('downloadVideo');
+  const imageFile=file.files&&file.files[0];
+  const prompt=document.getElementById('motion').value.trim();
+  video.hidden=true; download.hidden=true;
+  if(!imageFile){status.textContent='Please select a reference image first.';return;}
+  if(!prompt){status.textContent='Please enter a motion prompt first.';return;}
+  if(imageFile.size>10*1024*1024){status.textContent='Please choose an image smaller than 10 MB.';return;}
+  const form=new FormData();
+  form.append('image',imageFile);
+  form.append('prompt',prompt);
+  button.disabled=true;
+  button.textContent='⏳ Generating...';
+  status.textContent='Your video is being created. This may take a few minutes. Please keep this page open.';
+  try{
+    const response=await fetch('/api/generate',{method:'POST',body:form});
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.error||'Video generation failed.');
+    video.src=data.videoUrl;
+    video.hidden=false;
+    download.href=data.videoUrl;
+    download.hidden=false;
+    status.textContent='✅ Your video is ready!';
+    video.scrollIntoView({behavior:'smooth',block:'center'});
+  }catch(error){
+    status.textContent=error.message||'Something went wrong. Please try again.';
+  }finally{
+    button.disabled=false;
+    button.textContent='✦ Generate Video';
+  }
+});
 if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));}
 // AI-NOTTY: Copy Prompt Feature
 (function () {
