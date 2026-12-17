@@ -1,13 +1,12 @@
 import formidable from "formidable";
 import { readFile } from "node:fs/promises";
 
-export const config = {
-  api: { bodyParser: false },
-};
+export const config = { api: { bodyParser: false } };
 
-const SPACE_URL = "https://ast-1320-wan-2-2-14b-image-to-video-lightning.hf.space";
+const SPACE_URL = "https://zerogpu-aoti-wan2-2-fp8da-aoti-faster.hf.space";
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
-const NEGATIVE_PROMPT = "Bright tones, overexposed, static, blurred details, subtitles, style, works, paintings, images, static, overall gray, worst quality, low quality, JPEG compression residue, ugly, incomplete, extra fingers, poorly drawn hands, poorly drawn faces, deformed, disfigured, misshapen limbs, fused fingers, still picture, messy background, three legs, many people in the background, walking backwards";
+const NEGATIVE_PROMPT =
+  "static image, blurry, low quality, flicker, distorted face, deformed body, extra limbs, extra fingers, duplicate people, text, subtitles, watermark";
 
 function hfHeaders(token, extra = {}) {
   return { "X-HF-Authorization": `Bearer ${token}`, ...extra };
@@ -22,7 +21,7 @@ export default async function handler(req, res) {
   const token = process.env.HF_TOKEN;
   if (!token) {
     return res.status(503).json({
-      error: "Hugging Face is not configured. Add HF_TOKEN in Vercel Preview Environment Variables.",
+      error: "Hugging Face is not configured. Add HF_TOKEN to Vercel Preview Environment Variables.",
     });
   }
 
@@ -56,61 +55,70 @@ export default async function handler(req, res) {
       headers: hfHeaders(token),
       body: imageForm,
     });
+
     if (!uploadResponse.ok) {
       const detail = await uploadResponse.text();
-      console.error("Hugging Face upload failed:", uploadResponse.status, detail);
-      throw new Error(uploadResponse.status === 429
-        ? "Hugging Face is busy or the free quota is used. Please try again later."
-        : "Could not upload the image to the free video service.");
+      console.error("Hugging Face image upload failed:", uploadResponse.status, detail);
+      if (uploadResponse.status === 429) {
+        throw new Error("இன்றைய இலவச GPU நேரம் முடிந்திருக்கலாம் அல்லது சேவை பிஸியாக இருக்கலாம். சிறிது நேரம் கழித்து முயற்சி செய்யுங்கள்.");
+      }
+      throw new Error("படத்தை வீடியோ சேவைக்கு அனுப்ப முடியவில்லை. சிறிது நேரம் கழித்து முயற்சி செய்யுங்கள்.");
     }
 
     const uploadedPaths = await uploadResponse.json();
     const imagePath = Array.isArray(uploadedPaths) ? uploadedPaths[0] : null;
-    if (!imagePath || typeof imagePath !== "string") throw new Error("The image upload did not return a file path.");
+    if (typeof imagePath !== "string" || !imagePath.startsWith("/tmp/")) {
+      throw new Error("பட upload-இல் சரியான file path கிடைக்கவில்லை.");
+    }
 
-    const payload = {
-      input_image: { path: imagePath, meta: { _type: "gradio.FileData" } },
-      last_image: { path: imagePath, meta: { _type: "gradio.FileData" } },
+    // This Space's generate_video endpoint accepts these inputs in this exact order.
+    // Its model currently supports a maximum of 5 seconds (80 frames at 16 fps).
+    const data = [
+      {
+        path: imagePath,
+        orig_name: uploaded.originalFilename || "reference-image.jpg",
+        mime_type: uploaded.mimetype || "image/jpeg",
+        size: imageBuffer.length,
+        meta: { _type: "gradio.FileData" },
+      },
       prompt,
-      steps: 6,
-      negative_prompt: NEGATIVE_PROMPT,
-      duration_seconds: 5.1,
-      guidance_scale: 1,
-      guidance_scale_2: 1,
-      seed: 0,
-      randomize_seed: true,
-      quality: 6,
-      scheduler: "UniPCMultistep",
-      flow_shift: 3.0,
-      frame_multiplier: "16",
-      safe_mode: true,
-      auto_lora_enabled: true,
-      video_component: true,
-    };
+      4,
+      NEGATIVE_PROMPT,
+      5.0,
+      1.0,
+      1.0,
+      42,
+      true,
+    ];
 
     const generateResponse = await fetch(`${SPACE_URL}/gradio_api/call/v2/generate_video`, {
       method: "POST",
       headers: hfHeaders(token, { "Content-Type": "application/json" }),
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ data }),
     });
 
     if (!generateResponse.ok) {
       const detail = await generateResponse.text();
-      console.error("Hugging Face generation request failed:", generateResponse.status, detail);
-      throw new Error(generateResponse.status === 429
-        ? "The free video service is busy or its daily quota has been reached. Please try later."
-        : "The free video service could not start generation. Please try again.");
+      console.error("Hugging Face generation submission failed:", generateResponse.status, detail);
+      if (generateResponse.status === 429) {
+        throw new Error("இலவச GPU வரம்பு முடிந்திருக்கலாம் அல்லது queue நிரம்பியுள்ளது. பிறகு முயற்சி செய்யுங்கள்.");
+      }
+      throw new Error("வீடியோ உருவாக்கத்தைத் தொடங்க முடியவில்லை. சேவை பதிலைச் சரிபார்க்கவும்.");
     }
 
     const submitted = await generateResponse.json();
-    if (!submitted?.event_id) throw new Error("The video service did not return a request ID.");
+    if (!submitted?.event_id) {
+      console.error("Unexpected Gradio submit response:", submitted);
+      throw new Error("வீடியோ சேவையிலிருந்து request ID கிடைக்கவில்லை.");
+    }
 
     return res.status(202).json({ requestId: submitted.event_id });
   } catch (error) {
-    console.error("AI-NOTTY Wan 2.2 generation error:", error);
-    const message = error?.httpStatus === 413 || /maxFileSize|larger than/i.test(error?.message || "")
-      ? "Image is too large. Please use an image under 10 MB."
-      : error.message || "Video generation could not be started. Please try again.";
+    console.error("AI-NOTTY generation error:", error);
+    const message =
+      error?.httpStatus === 413 || /maxFileSize|larger than/i.test(error?.message || "")
+        ? "10 MB-க்கு குறைவான படத்தைத் தேர்வு செய்யுங்கள்."
+        : error.message || "வீடியோ உருவாக்கத்தைத் தொடங்க முடியவில்லை.";
     return res.status(500).json({ error: message });
   }
 }
