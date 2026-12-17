@@ -91,7 +91,7 @@ export default async function handler(req, res) {
       true,
     ];
 
-    const generateResponse = await fetch(`${SPACE_URL}/gradio_api/call/v2/generate_video`, {
+    const generateResponse = await fetch(`${SPACE_URL}/gradio_api/call/generate_video`, {
       method: "POST",
       headers: hfHeaders(token, { "Content-Type": "application/json" }),
       body: JSON.stringify({ data }),
