@@ -84,7 +84,7 @@ export default async function handler(req, res) {
       prompt,
       4,
       NEGATIVE_PROMPT,
-      5.0,
+      3.0,
       1.0,
       1.0,
       42,
