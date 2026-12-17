@@ -88,9 +88,20 @@ export default async function handler(req, res) {
 
     if (event.event === "error") {
       console.error("Wan 2.2 generation error:", event.data);
+      let detail = String(event.data || "").trim();
+      try {
+        const parsed = JSON.parse(detail);
+        if (typeof parsed === "string") detail = parsed;
+        else if (parsed && typeof parsed === "object") {
+          detail = String(parsed.error || parsed.message || parsed.detail || JSON.stringify(parsed));
+        }
+      } catch {}
+      const safeDetail = detail.replace(/Bearer\\s+\\S+/gi, "Bearer [redacted]").slice(0, 500);
       return res.status(200).json({
         status: "failed",
-        error: "வீடியோ உருவாக்கம் தோல்வியடைந்தது. இலவச GPU queue அல்லது தினசரி வரம்பு காரணமாக இருக்கலாம்.",
+        error: safeDetail
+          ? "Hugging Face சேவை பிழை: " + safeDetail
+          : "வீடியோ உருவாக்கம் தோல்வியடைந்தது. சேவை காரணத்தைத் தரவில்லை.",
       });
     }
 
