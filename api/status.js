@@ -1,21 +1,48 @@
-const SPACE_URL = "https://ast-1320-wan-2-2-14b-image-to-video-lightning.hf.space";
+const SPACE_URL = "https://zerogpu-aoti-wan2-2-fp8da-aoti-faster.hf.space";
 
-function parseSse(text) {
-  let currentEvent = "";
-  const dataLines = [];
-  for (const line of text.split(/\r?\n/)) {
-    if (line.startsWith("event:")) currentEvent = line.slice(6).trim();
-    else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
-    else if (!line.trim() && currentEvent) {
-      if (currentEvent === "complete" || currentEvent === "error") {
-        return { event: currentEvent, data: dataLines.join("\n") };
+function parseSse(streamText) {
+  const events = [];
+  let eventName = "";
+  let dataLines = [];
+
+  for (const line of streamText.split(/\r?\n/)) {
+    if (line.startsWith("event:")) {
+      eventName = line.slice(6).trim();
+    } else if (line.startsWith("data:")) {
+      dataLines.push(line.slice(5).trim());
+    } else if (!line.trim()) {
+      if (eventName || dataLines.length) {
+        events.push({ event: eventName, data: dataLines.join("\n") });
       }
-      currentEvent = "";
-      dataLines.length = 0;
+      eventName = "";
+      dataLines = [];
     }
   }
-  if (currentEvent === "complete" || currentEvent === "error") {
-    return { event: currentEvent, data: dataLines.join("\n") };
+  if (eventName || dataLines.length) {
+    events.push({ event: eventName, data: dataLines.join("\n") });
+  }
+
+  return events.findLast((item) => item.event === "complete" || item.event === "error") || null;
+}
+
+function findVideoPath(value, depth = 0) {
+  if (depth > 5 || value == null) return null;
+  if (typeof value === "string") return value.startsWith("/tmp/") ? value : null;
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const found = findVideoPath(item, depth + 1);
+      if (found) return found;
+    }
+    return null;
+  }
+  if (typeof value === "object") {
+    if (typeof value.path === "string" && value.path.startsWith("/tmp/")) return value.path;
+    for (const key of ["video", "data", "value", "output"]) {
+      if (key in value) {
+        const found = findVideoPath(value[key], depth + 1);
+        if (found) return found;
+      }
+    }
   }
   return null;
 }
@@ -27,7 +54,7 @@ export default async function handler(req, res) {
   }
 
   const token = process.env.HF_TOKEN;
-  if (!token) return res.status(503).json({ error: "Hugging Face is not configured yet." });
+  if (!token) return res.status(503).json({ error: "Hugging Face token is not configured." });
 
   const requestId = String(req.query.requestId || "");
   if (!/^[a-zA-Z0-9_-]{8,160}$/.test(requestId)) {
@@ -52,46 +79,45 @@ export default async function handler(req, res) {
     if (!response.ok) {
       const detail = await response.text();
       console.error("Hugging Face status check failed:", response.status, detail);
-      if (response.status === 404) {
-        return res.status(200).json({ status: "processing" });
-      }
-      return res.status(502).json({ error: "Could not check the video generation status." });
+      if (response.status === 404) return res.status(200).json({ status: "processing" });
+      return res.status(502).json({ error: "வீடியோ நிலையைச் சரிபார்க்க முடியவில்லை." });
     }
 
-    const eventStream = await response.text();
-    const result = parseSse(eventStream);
-    if (!result) return res.status(200).json({ status: "processing" });
+    const event = parseSse(await response.text());
+    if (!event) return res.status(200).json({ status: "processing" });
 
-    if (result.event === "error") {
-      console.error("Wan 2.2 generation error:", result.data);
+    if (event.event === "error") {
+      console.error("Wan 2.2 generation error:", event.data);
       return res.status(200).json({
         status: "failed",
-        error: "Video generation failed. The free service may be busy; please try again later.",
+        error: "வீடியோ உருவாக்கம் தோல்வியடைந்தது. இலவச GPU queue அல்லது தினசரி வரம்பு காரணமாக இருக்கலாம்.",
       });
     }
 
-    let outputs;
+    let result;
     try {
-      outputs = JSON.parse(result.data);
+      result = JSON.parse(event.data);
     } catch {
-      throw new Error("The video service returned an unreadable result.");
+      console.error("Could not parse Gradio completion data:", event.data);
+      throw new Error("வீடியோ சேவை புரியாத பதிலைத் தந்துள்ளது.");
     }
 
-    const videoFile = Array.isArray(outputs)
-      ? (outputs[1]?.path ? outputs[1] : outputs[0])
-      : null;
-    if (!videoFile?.path || typeof videoFile.path !== "string") {
-      throw new Error("The video service did not return a downloadable video.");
+    const videoPath = findVideoPath(result);
+    if (!videoPath) {
+      console.error("No video path found in Gradio result:", result);
+      throw new Error("வீடியோ கோப்பு கிடைக்கவில்லை.");
     }
 
-    const videoUrl = `/api/video?file=${encodeURIComponent(videoFile.path)}`;
-    return res.status(200).json({ status: "completed", videoUrl });
+    return res.status(200).json({
+      status: "completed",
+      videoUrl: `/api/video?file=${encodeURIComponent(videoPath)}`,
+    });
   } catch (error) {
     if (error.name === "AbortError") {
       return res.status(200).json({ status: "processing" });
     }
-    console.error("AI-NOTTY Wan 2.2 status error:", error);
-    return res.status(500).json({ error: "Could not check video status. Please try again." });
+    console.error("AI-NOTTY status error:", error);
+    return res.status(500).json({ error: error.message || "வீடியோ நிலையைச் சரிபார்க்க முடியவில்லை." });
   } finally {
     clearTimeout(timeout);
   }
